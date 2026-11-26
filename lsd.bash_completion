@@ -1,63 +1,47 @@
 #!/bin/bash
 # Bash completion for lsd script
-#shellcheck disable=SC2207 # Standard pattern for COMPREPLY in bash completion
+
+[[ ${BASH_SOURCE[0]} != "$0" ]] || {
+  >&2 echo "Error: ${0@Q} must be sourced, not executed"
+  exit 1
+}
 
 _lsd_completion() {
-  local cur prev opts
+  local -- cur prev opts
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-  # All lsd options (single-char options that can be aggregated: a A m l n C V h, plus numeric 1-9)
-  opts="-a --all -A --ls -ls -m --maxdepth -L -l --level -1 -2 -3 -4 -5 -6 -7 -8 -9 -n --nocolor -C --color -V --version -h --help -- --tree"
+  # All lsd options (bundled short options such as -aC2 get no completion:
+  # compgen matches none of them, and lsd splits them itself)
+  opts="-a --all -A --ls -m --maxdepth -L -l --level -1 -2 -3 -4 -5 -6 -7 -8 -9 -n --nocolor -C --color -V --version -h --help -- --tree"
 
   # Comprehensive tree command options
-  local tree_opts="-a -d -l -f -x -L -R -P -I -p -u -g -s -h -D -F -q -N -Q -v -t -c -U -r -i -A -S -n -C -X -J -H -T -o"
+  local -- tree_opts="-a -d -l -f -x -L -R -P -I -p -u -g -s -h -D -F -q -N -Q -v -t -c -U -r -i -A -S -n -C -X -J -H -T -o"
   tree_opts+=" --gitignore --gitfile --ignore-case --matchdirs --metafirst --prune --info --infofile --noreport"
   tree_opts+=" --charset --filelimit --si --du --timefmt --sort --dirsfirst --filesfirst --nolinks --hintro --houtro"
   tree_opts+=" --fromfile --fromtabfile --fflinks --version --help"
-
-  # Handle aggregated short options (e.g., -aC2, -A3, -lsa5)
-  # Extract trailing digits or letters for re-expansion
-  if [[ ${cur} =~ ^-[aAmlnCVh123456789]+$ && ${#cur} -gt 2 ]]; then
-    # For aggregated options, expand them by suggesting the full form
-    # This allows bash to re-tokenize: -aC2 -> -a -C -2
-    local expanded=""
-    local i
-    for (( i=1; i<${#cur}; i+=1 )); do
-      local char="${cur:i:1}"
-      if [[ $char =~ [0-9] ]]; then
-        expanded+=" -${char}"
-      else
-        expanded+=" -${char}"
-      fi
-    done
-    # Return empty to let default completion handle it
-    # The lsd script itself handles aggregated options via grep expansion
-    COMPREPLY=()
-    return 0
-  fi
 
   # Handle options that require arguments
   case "${prev}" in
     -m|--maxdepth|-L|-l|--level)
       # Complete with numbers for level options
-      COMPREPLY=( $(compgen -W "1 2 3 4 5 6 7 8 9 10 15 20 25 30 50 100" -- "${cur}") )
+      readarray -t COMPREPLY < <(compgen -W "1 2 3 4 5 6 7 8 9 10 15 20 25 30 50 100" -- "${cur}")
       return 0
       ;;
     --|--tree)
       # After --tree, complete with tree command options
-      COMPREPLY=( $(compgen -W "${tree_opts}" -- "${cur}") )
+      readarray -t COMPREPLY < <(compgen -W "${tree_opts}" -- "${cur}")
       return 0
       ;;
   esac
 
   # Check if we're after --tree or -- option anywhere in the command line
-  local i
+  local -i i
   for (( i=1; i < COMP_CWORD; i+=1 )); do
     if [[ "${COMP_WORDS[i]}" == "--" || "${COMP_WORDS[i]}" == "--tree" ]]; then
       # Complete with tree command options
-      COMPREPLY=( $(compgen -W "${tree_opts}" -- "${cur}") )
+      readarray -t COMPREPLY < <(compgen -W "${tree_opts}" -- "${cur}")
       return 0
     fi
   done
@@ -65,10 +49,11 @@ _lsd_completion() {
   # Default completion
   if [[ ${cur} == -* ]]; then
     # Complete with lsd options
-    COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+    readarray -t COMPREPLY < <(compgen -W "${opts}" -- "${cur}")
   else
-    # Complete with directories
-    compopt -o dirnames 2>/dev/null || COMPREPLY=( $(compgen -d -- "${cur}") )
+    # Complete with directories; outside a live completion compopt fails,
+    # so fall back to listing them (one per line keeps names with spaces whole)
+    compopt -o dirnames 2>/dev/null || readarray -t COMPREPLY < <(compgen -d -- "${cur}")
   fi
 
   return 0

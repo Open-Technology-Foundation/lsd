@@ -20,7 +20,7 @@ Or using wget:
 wget -qO- https://raw.githubusercontent.com/Open-Technology-Foundation/lsd/main/install.sh | sudo bash
 ```
 
-This will install lsd, its manpage, and bash completion to `/usr/local`.
+This installs lsd and its manpage under `/usr/local` (override with `PREFIX`), and bash completion to `/etc/bash_completion.d/` when that directory exists.
 
 ## Features
 

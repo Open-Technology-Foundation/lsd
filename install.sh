@@ -1,110 +1,100 @@
 #!/usr/bin/env bash
-#shellcheck disable=SC2317
-set -Eeuo pipefail
-
 # lsd - Quick Installation Script
-# Part of the Okusi Group file utilities
+# Usually run as: curl -sSL .../install.sh | sudo bash
 # Repository: https://github.com/Open-Technology-Foundation/lsd
+set -euo pipefail
+shopt -s inherit_errexit
 
-# Configuration
-readonly REPO_URL="https://github.com/Open-Technology-Foundation/lsd.git"
-readonly INSTALL_DIR="/tmp/lsd-install-$$"
-readonly PREFIX="${PREFIX:-/usr/local}"
+# Runs as root: never trust the caller's PATH
+declare -rx PATH=/usr/local/bin:/usr/bin:/bin
 
-# Colors and icons
-readonly ICON_INFO="◉"
-readonly ICON_SUCCESS="✓"
-readonly ICON_ERROR="✗"
+# No realpath-based script metadata: piped into bash, $0 is just 'bash'
+declare -r REPO_URL='https://github.com/Open-Technology-Foundation/lsd.git'
+declare -r PREFIX=${PREFIX:-/usr/local}
+declare -r COMPLETION_FILE=/etc/bash_completion.d/lsd  # the Makefile's default COMPDIR
+declare -- INSTALL_DIR=''
 
-# Cleanup on exit
+# --- Messaging Functions ---
+_msg()    { >&2 printf '%s %s\n' "$1" "${*:2}"; }
+info()    { _msg '◉' "$@"; }
+success() { _msg '✓' "$@"; }
+error()   { _msg '✗' "$@"; }
+die()     { (($# < 2)) || error "${@:2}"; exit "${1:-0}"; }
+
 cleanup() {
-  if [[ -d "$INSTALL_DIR" ]]; then
-    rm -rf "$INSTALL_DIR"
-  fi
+  local -i exitcode=${1:-$?}
+  trap - EXIT
+  [[ -z $INSTALL_DIR ]] || rm -rf -- "$INSTALL_DIR"
+  exit "$exitcode"
 }
-trap cleanup EXIT
+trap 'cleanup $?' EXIT
 
-# Error handler
-error_exit() {
-  echo "$ICON_ERROR Error: $1" >&2
-  exit 1
-}
-
-# Check if running as root
 check_root() {
-  if [[ $EUID -ne 0 ]]; then
-    error_exit "This script must be run as root (use sudo)"
-  fi
+  ((EUID == 0)) || die 13 'This script must be run as root (use sudo)'
 }
 
-# Check dependencies
+check_prefix() {
+  # PREFIX comes from the environment and reaches make as a variable assignment
+  [[ $PREFIX =~ ^/[A-Za-z0-9._/-]*$ ]] || die 22 "Invalid PREFIX ${PREFIX@Q} (absolute path expected)"
+}
+
 check_dependencies() {
-  echo "$ICON_INFO Checking dependencies..."
-
-  local -a missing_deps=()
-
-  command -v git >/dev/null 2>&1 || missing_deps+=("git")
-  command -v make >/dev/null 2>&1 || missing_deps+=("make")
-  command -v tree >/dev/null 2>&1 || missing_deps+=("tree")
-
-  if [[ ${#missing_deps[@]} -gt 0 ]]; then
-    echo "$ICON_ERROR Missing dependencies: ${missing_deps[*]}" >&2
-    echo "" >&2
-    echo "Install them with:" >&2
-    echo "  sudo apt install ${missing_deps[*]}" >&2
-    exit 1
+  info 'Checking dependencies...'
+  local -a missing=()
+  local -- dep
+  for dep in git make tree; do
+    command -v "$dep" &>/dev/null || missing+=("$dep")
+  done
+  if ((${#missing[@]})); then
+    error "Missing dependencies: ${missing[*]}"
+    die 18 "Install them with: sudo apt install ${missing[*]}"
   fi
-
-  echo "$ICON_SUCCESS All dependencies satisfied"
+  success 'All dependencies satisfied'
 }
 
-# Clone repository
 clone_repo() {
-  echo "$ICON_INFO Cloning repository..."
-  git clone --quiet --depth=1 "$REPO_URL" "$INSTALL_DIR" 2>/dev/null || \
-    error_exit "Failed to clone repository"
-  echo "$ICON_SUCCESS Repository cloned"
+  info 'Cloning repository...'
+  # mktemp, not a PID-based name: root builds from this directory
+  INSTALL_DIR=$(mktemp -d --tmpdir lsd-install.XXXXXX) || die 1 'Cannot create temporary directory'
+  readonly INSTALL_DIR
+
+  local -i rc=0
+  timeout 300 git clone --quiet --depth=1 -- "$REPO_URL" "$INSTALL_DIR" || rc=$?
+  ((rc != 124)) || die 24 "Timed out cloning ${REPO_URL@Q}"
+  ((rc == 0)) || die 1 "Failed to clone ${REPO_URL@Q}"
+  success 'Repository cloned'
 }
 
-# Install using Makefile
 install_lsd() {
-  echo "$ICON_INFO Installing lsd to $PREFIX..."
-
-  cd "$INSTALL_DIR" || error_exit "Failed to change directory"
-
-  make PREFIX="$PREFIX" install 2>&1 | grep -E "^(◉|✓|✗)" || true
-
-  if [[ ${PIPESTATUS[0]} -ne 0 ]]; then
-    error_exit "Installation failed"
-  fi
+  info "Installing lsd to $PREFIX..."
+  >&2 make -C "$INSTALL_DIR" --no-print-directory PREFIX="$PREFIX" install \
+    || die 1 'make install failed'
 }
 
-# Main installation
 main() {
-  echo ""
-  echo "lsd - List Directory Tree"
-  echo "=========================="
-  echo ""
+  >&2 printf '\n%s\n%s\n\n' 'lsd - List Directory Tree' '=========================='
 
   check_root
+  check_prefix
   check_dependencies
   clone_repo
   install_lsd
 
-  echo ""
-  echo "$ICON_SUCCESS Installation complete!"
-  echo ""
-  echo "Usage:"
-  echo "  lsd              # List current directory"
-  echo "  lsd -3 /var      # List /var, 3 levels deep"
-  echo "  lsd -A /etc      # All files with detailed listing"
-  echo "  man lsd          # View manual page"
-  echo ""
-  echo "To enable bash completion, start a new shell or run:"
-  echo "  source $PREFIX/share/bash-completion/completions/lsd"
-  echo ""
+  success 'Installation complete!'
+  >&2 cat <<'USAGE'
+
+Usage:
+  lsd              # List current directory
+  lsd -3 /var      # List /var, 3 levels deep
+  lsd -A /etc      # All files with detailed listing
+  man lsd          # View manual page
+
+USAGE
+  # The Makefile skips the completion when its directory does not exist
+  if [[ -f $COMPLETION_FILE ]]; then
+    >&2 printf '%s\n  %s\n\n' 'To enable bash completion, start a new shell or run:' "source $COMPLETION_FILE"
+  fi
 }
 
 main "$@"
-
 #fin

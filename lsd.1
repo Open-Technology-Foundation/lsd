@@ -1,4 +1,4 @@
-.TH LSD 1 "November 2025" "lsd 1.1" "User Commands"
+.TH LSD 1 "November 2026" "lsd 2.0.0" "User Commands"
 .SH NAME
 lsd \- display directory tree (wrapper for tree command)
 .SH SYNOPSIS
@@ -11,21 +11,12 @@ is a lightweight bash wrapper for the
 command that provides sensible defaults for quick directory visualization.
 By default, it displays directories only, one level deep, with directories listed first.
 .PP
-The script supports dual-mode functionality:
-.IP \(bu 2
-.B Standalone executable:
-Can be run directly as a command
-.IP \(bu 2
-.B Sourced function:
-Can be sourced into shell sessions using
-.B "source lsd"
-which exports the
-.BR lsd ()
-function
-.PP
-The script automatically detects execution mode using
-.B ${BASH_SOURCE[0]}
-and adapts accordingly.
+.B lsd
+is a standalone executable and cannot be sourced. It enables
+.B "set \-euo pipefail"
+and sets a read-only
+.B PATH
+at startup, which sourcing would push into the calling shell.
 .SH OPTIONS
 .SS Display Options
 .TP
@@ -119,7 +110,7 @@ specified)
 Success
 .TP
 .B 22
-Invalid level argument (non-numeric value provided)
+Invalid argument: unknown option, or missing or non-numeric level
 .TP
 .B 127
 tree command not found
@@ -216,12 +207,6 @@ chmod +x lsd
 sudo cp lsd /usr/local/bin/
 .EE
 .PP
-.B As sourced function:
-.EX
-source lsd                           # Temporary for current shell
-echo 'source /path/to/lsd' >> ~/.bashrc  # Persistent
-.EE
-.PP
 .B Install manpage:
 .EX
 sudo cp lsd.1 /usr/local/share/man/man1/
@@ -294,14 +279,17 @@ ISO timestamp format (with \-\-ls)
 command (install with:
 .BR "sudo apt install tree" )
 .IP \(bu 2
-Bash 4.0 or later
+Bash 4.4 or later
 .RE
 .SH ERROR HANDLING
 The script validates:
 .IP \(bu 2
 tree command availability (error code 127 if missing)
 .IP \(bu 2
-Numeric level arguments (error code 22 for invalid input)
+Level arguments (error code 22 if missing or non-numeric)
+.IP \(bu 2
+Options (error code 22 for an unknown option; pass tree options after
+.BR \-\- )
 .IP \(bu 2
 All error messages sent to stderr
 .SH FILES
@@ -324,10 +312,11 @@ Coding standards (symlink)
 .IP 1. 4
 The script uses
 .B "set \-euo pipefail"
-for strict error handling when run standalone
+for strict error handling
 .IP 2. 4
-When sourced, the function is exported with
-.B "declare \-fx lsd"
+Sourcing is not supported; earlier versions could be sourced to define an
+.BR lsd ()
+shell function
 .IP 3. 4
 The
 .B \-\-ls

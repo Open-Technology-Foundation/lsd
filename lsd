@@ -1,73 +1,23 @@
 #!/usr/bin/env bash
 # Display directory tree. Wrapper for 'tree' command.
-
-lsd() {
-  local -i level=1 show_all=0
-  local -a ls_opts=() cmd=()
-
-  command -v error 2>/dev/null || error() { >&2 echo "${SCRIPT_NAME:-${FUNCNAME[0]}}: ✗ $*"; }
-  
-  while (($#)); do case $1 in
-    -a|--all)     show_all=1 ;;
-    -A)           show_all=1
-                  ls_opts=( -pugsD --timefmt=%y-%m-%dT%R )
-                  ;;
-    # -pugsD options (no long equivalents): permissions, user, group, size, date
-    --ls)         ls_opts=( -pugsD --timefmt=%y-%m-%dT%R ) ;;
-    -m|--maxdepth|-L|-l|--level)
-                  shift
-                  (($#)) || {
-                    error 'No value for --maxdepth'
-                    return 22
-                  } 
-                  [[ $1 =~ ^[0-9]+$ ]] || {
-                    error "Invalid level ${1@Q}"
-                    return 22
-                  }
-                  level=$1 ;;
-    -[1-9])       level=${1:1} ;;
-    -n|--nocolor) cmd+=(-n) ;;
-    -C|--color)   cmd+=(-C) ;;
-    -V|--version) echo "${SCRIPT_NAME:-${FUNCNAME[0]}} ${VERSION:-unknown}"
-                  return 0 ;;
-    -h|--help)    lsd_usage || error 'Cannot show help as sourced module'
-                  return 0
-                  ;;
-    --|--tree)    shift; cmd+=("$@"); break ;;
-
-    -[123456789aAmlLnCVh]?*)
-                  set -- "${1:0:2}" "-${1:2}" "${@:2}"; continue ;;
-
-    *)            cmd+=("$1") ;;
-  esac; shift; done
-  (( ${#cmd[@]} )) || cmd=( '.' )
-
-  # Check for tree command availability
-  local -- tree=''
-  tree=$(command -v tree 2>/dev/null) || {
-    error 'tree command not found (sudo apt install tree)'
-    return 127
-  }
-
-  local -a tree_opts=("$tree" -L "$level")
-  ((show_all)) || tree_opts+=(-d)
-
-  "${tree_opts[@]}" "${ls_opts[@]}" --dirsfirst "${cmd[@]}"
-}
-declare -fx lsd
-
-[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
-
-# --- script mode ---
 set -euo pipefail
 shopt -s inherit_errexit shift_verbose
 
-declare -r VERSION=1.1
-#shellcheck disable=SC2155
+# Fixed PATH so an inherited one cannot substitute tree/realpath/cat
+declare -rx PATH=/usr/local/bin:/usr/bin:/bin
+
+declare -r VERSION=2.0.0
+#shellcheck disable=SC2155  # accepted: declare masks realpath's exit status (BCS0103)
 declare -r SCRIPT_PATH=$(realpath -e -- "$0")
 declare -r SCRIPT_NAME=${SCRIPT_PATH##*/}
 
-lsd_usage() {
+# --- Messaging Functions ---
+_msg()  { >&2 printf '%s: %s %s\n' "$SCRIPT_NAME" "$1" "${*:2}"; }
+error() { _msg '✗' "$@"; }
+die()   { (($# < 2)) || error "${@:2}"; exit "${1:-0}"; }
+noarg() { (($# > 1)) || die 22 "Option ${1@Q} requires an argument"; }
+
+show_help() {
   cat <<HELP
 $SCRIPT_NAME $VERSION - Display directory tree (wrapper for tree)
 
@@ -101,5 +51,48 @@ Requires: tree command
 HELP
 }
 
-lsd "$@"
+main() {
+  local -i level=1 show_all=0
+  local -a ls_opts=() tree_args=() paths=()
+
+  while (($#)); do case $1 in
+    -a|--all)     show_all=1 ;;
+    -A)           show_all=1
+                  ls_opts=( -pugsD --timefmt=%y-%m-%dT%R )
+                  ;;
+    # -pugsD options (no long equivalents): permissions, user, group, size, date
+    --ls)         ls_opts=( -pugsD --timefmt=%y-%m-%dT%R ) ;;
+    -m|--maxdepth|-L|-l|--level)
+                  noarg "$@"; shift
+                  [[ $1 =~ ^[0-9]+$ ]] || die 22 "Invalid level ${1@Q}"
+                  level=$1 ;;
+    -[1-9])       level=${1:1} ;;
+    -n|--nocolor) tree_args+=(-n) ;;
+    -C|--color)   tree_args+=(-C) ;;
+    -V|--version) printf '%s %s\n' "$SCRIPT_NAME" "$VERSION"; exit 0 ;;
+    -h|--help)    show_help; exit 0 ;;
+    --|--tree)    shift; tree_args+=("$@"); break ;;
+
+    -[123456789aAmlLnCVh]?*)
+                  set -- "${1:0:2}" "-${1:2}" "${@:2}"; continue ;;
+
+    # Unknown options are rejected, not forwarded: anything dash-led that
+    # reached tree's path list could be read as a tree option (-o FILE)
+    -*)           die 22 "Invalid option ${1@Q}" ;;
+    *)            paths+=("$1") ;;
+  esac; shift; done
+  readonly level show_all ls_opts tree_args paths
+
+  local -- tree=''
+  tree=$(command -v tree) || die 127 'tree command not found (sudo apt install tree)'
+
+  local -a tree_opts=("$tree" -L "$level")
+  ((show_all)) || tree_opts+=(-d)
+
+  # Passthrough args follow the defaults so they override them (-L 5 beats -L 1);
+  # with no path after '--', tree lists '.' itself
+  "${tree_opts[@]}" "${ls_opts[@]}" --dirsfirst "${tree_args[@]}" -- "${paths[@]}"
+}
+
+main "$@"
 #fin

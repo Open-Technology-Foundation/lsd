@@ -28,8 +28,7 @@ This will install lsd, its manpage, and bash completion to `/usr/local`.
 - Single-level depth by default (configurable with `-1` through `-9` or `-m`)
 - Directories listed before files
 - Optional detailed file listing with `--ls` flag
-- Can pass through options directly to `tree` command
-- Dual-mode design: works as standalone script or sourced function
+- Passes options through to `tree` after `--` or `--tree`
 - Proper error handling with validation
 - BASH-CODING-STANDARD compliant
 
@@ -76,15 +75,8 @@ sudo make uninstall
 # Make executable
 chmod +x lsd
 
-# Option 1: Copy to PATH
+# Copy to PATH
 sudo cp lsd /usr/local/bin/
-
-# Option 2: Source in your shell
-source lsd  # Exports lsd() function
-
-# Option 3: Add to shell config for persistent use
-echo 'source lsd' >> ~/.bashrc              # If lsd is in PATH
-# Or: echo 'source /path/to/lsd' >> ~/.bashrc  # For custom location
 
 # Install manpage (optional)
 sudo cp lsd.1 /usr/local/share/man/man1/
@@ -186,7 +178,7 @@ sudo mandb  # Update man database
 man lsd
 ```
 
-The manpage includes detailed descriptions of all options, examples, installation instructions, and technical notes about dual-mode functionality.
+The manpage includes detailed descriptions of all options, examples, installation instructions, and technical notes.
 
 ## Default Behavior
 
@@ -199,33 +191,28 @@ With `--ls` flag, adds:
 - `-pugsD` - Permissions, user, group, size, date
 - `--timefmt=%y-%m-%dT%R` - ISO-style timestamp
 
-## Dual Mode
+## Execution
 
-**Standalone executable**: Run directly from PATH or local directory
+`lsd` is a standalone executable. Run it from PATH or by path:
 ```bash
 lsd -3 /var
 /usr/local/bin/lsd -a --ls /home
 ```
 
-**Sourced function**: Use in shell sessions or scripts
-```bash
-source lsd
-lsd -2 ~/projects
-```
-
-The script automatically detects execution mode using `${BASH_SOURCE[0]}` and adapts accordingly.
+▲ Sourcing is not supported. Earlier versions could be sourced as a shell function; this one cannot. It sets `set -euo pipefail` and a read-only `PATH` at startup, so `source lsd` would push both into your shell. Remove any `source lsd` line from `~/.bashrc`.
 
 ## Error Handling
 
 The script validates:
 - `tree` command availability (exit 127 if not found)
-- Numeric level arguments (exit 22 for invalid values)
+- Level arguments (exit 22 if missing or non-numeric)
+- Options (exit 22 for an unknown option; pass `tree` options after `--`)
 - Proper error messages to stderr
 
 ## Dependencies
 
 - `tree` - Directory listing program
-- Bash 4.0 or later
+- Bash 4.4 or later
 
 ## License
 

@@ -14,52 +14,50 @@ _lsd_completion() {
 
   # All lsd options (bundled short options such as -aC2 get no completion:
   # compgen matches none of them, and lsd splits them itself)
-  opts="-a --all -A --ls -m --maxdepth -L -l --level -1 -2 -3 -4 -5 -6 -7 -8 -9 -n --nocolor -C --color -V --version -h --help -- --tree"
+  opts='-a --all -A --ls -m --maxdepth -L -l --level -1 -2 -3 -4 -5 -6 -7 -8 -9'
+  opts+=' -n --nocolor -C --color -V --version -h --help -- --tree'
 
   # Comprehensive tree command options
-  local -- tree_opts="-a -d -l -f -x -L -R -P -I -p -u -g -s -h -D -F -q -N -Q -v -t -c -U -r -i -A -S -n -C -X -J -H -T -o"
-  tree_opts+=" --gitignore --gitfile --ignore-case --matchdirs --metafirst --prune --info --infofile --noreport"
-  tree_opts+=" --charset --filelimit --si --du --timefmt --sort --dirsfirst --filesfirst --nolinks --hintro --houtro"
-  tree_opts+=" --fromfile --fromtabfile --fflinks --version --help"
+  local -- tree_opts='-a -d -l -f -x -L -R -P -I -p -u -g -s -h -D -F -q -N -Q -v -t -c'
+  tree_opts+=' -U -r -i -A -S -n -C -X -J -H -T -o'
+  tree_opts+=' --gitignore --gitfile --ignore-case --matchdirs --metafirst --prune --info --infofile --noreport'
+  tree_opts+=' --charset --filelimit --si --du --timefmt --sort --dirsfirst --filesfirst --nolinks --hintro --houtro'
+  tree_opts+=' --fromfile --fromtabfile --fflinks --version --help'
 
   # Handle options that require arguments
-  case "${prev}" in
+  case $prev in
     -m|--maxdepth|-L|-l|--level)
-      # Complete with numbers for level options
-      readarray -t COMPREPLY < <(compgen -W "1 2 3 4 5 6 7 8 9 10 15 20 25 30 50 100" -- "${cur}")
+      readarray -t COMPREPLY < <(compgen -W '1 2 3 4 5 6 7 8 9 10 15 20 25 30 50 100' -- "$cur")
       return 0
       ;;
     --|--tree)
-      # After --tree, complete with tree command options
-      readarray -t COMPREPLY < <(compgen -W "${tree_opts}" -- "${cur}")
+      readarray -t COMPREPLY < <(compgen -W "$tree_opts" -- "$cur")
       return 0
       ;;
+    *) ;;  # no value expected: fall through to the checks below
   esac
 
   # Check if we're after --tree or -- option anywhere in the command line
   local -i i
   for (( i=1; i < COMP_CWORD; i+=1 )); do
-    if [[ "${COMP_WORDS[i]}" == "--" || "${COMP_WORDS[i]}" == "--tree" ]]; then
-      # Complete with tree command options
-      readarray -t COMPREPLY < <(compgen -W "${tree_opts}" -- "${cur}")
+    if [[ ${COMP_WORDS[i]} == -- || ${COMP_WORDS[i]} == --tree ]]; then
+      readarray -t COMPREPLY < <(compgen -W "$tree_opts" -- "$cur")
       return 0
     fi
   done
 
   # Default completion
-  if [[ ${cur} == -* ]]; then
-    # Complete with lsd options
-    readarray -t COMPREPLY < <(compgen -W "${opts}" -- "${cur}")
+  if [[ $cur == -* ]]; then
+    readarray -t COMPREPLY < <(compgen -W "$opts" -- "$cur")
   else
     # Complete with directories; outside a live completion compopt fails,
     # so fall back to listing them (one per line keeps names with spaces whole)
-    compopt -o dirnames 2>/dev/null || readarray -t COMPREPLY < <(compgen -d -- "${cur}")
+    compopt -o dirnames 2>/dev/null || readarray -t COMPREPLY < <(compgen -d -- "$cur")
   fi
 
   return 0
 }
 
-# Register the completion function
 complete -F _lsd_completion lsd
 
 #fin
